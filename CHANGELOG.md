@@ -4,6 +4,8 @@ Notable changes to this role. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-01
+
 ### Added
 
 - `mde_linux_checks_compare_expect: downgrade`, for testing a rollback against the snapshot from before it: `upgrade_version` then passes only when an older version is installed, and the comparison checks' titles say rollback. The other comparisons are unchanged, and the check ids stay `upgrade_*`, so waivers and limits apply to both.
