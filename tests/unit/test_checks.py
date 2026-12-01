@@ -927,6 +927,50 @@ def test_new_dependencies_are_reported_at_info_severity():
     assert check["status"] == "failed" and check["severity"] == "info" and "libacl" in check["detail"]
 
 
+def test_a_rollback_that_installed_an_older_version_passes():
+    snapshot = baseline()
+    snapshot["version"] = "101.26111.0001"
+    result = by_id(suite(baseline=snapshot, settings_=settings(compare_expect="downgrade")))
+    check = result["upgrade_version"]
+    assert check["status"] == "passed" and check["name"] == "The rollback installed an older version"
+    assert check["detail"] == "101.26111.0001 to 101.26101.0000."
+    assert result["upgrade_identity"]["name"] == "The rollback kept the device's identity"
+    assert result["upgrade_compared"]["name"] == "The host was compared with its snapshot from before the rollback"
+
+
+def test_titles_name_the_change_and_the_memory_change_stays_a_metric():
+    upgrade = by_id(suite(baseline=baseline()))
+    assert upgrade["upgrade_resources"]["name"] == "The upgrade's memory use was compared"
+    rollback_snapshot = baseline()
+    rollback_snapshot["version"] = "101.26111.0001"
+    rollback = by_id(suite(baseline=rollback_snapshot, settings_=settings(compare_expect="downgrade")))
+    assert rollback["upgrade_resources"]["name"] == "The rollback's memory use was compared"
+    assert rollback["upgrade_resources"]["metrics"]["memory_change_percent"] == -13.2
+    assert rollback["upgrade_dependencies"]["name"] == "The rollback needs no new dependencies"
+
+
+def test_a_rollback_that_upgraded_or_changed_nothing_fails():
+    upgraded = by_id(suite(baseline=baseline(), settings_=settings(compare_expect="downgrade")))["upgrade_version"]
+    assert upgraded["status"] == "failed" and upgraded["detail"].endswith(": an upgrade.")
+    same = baseline()
+    same["version"] = "101.26101.0000"
+    unchanged = by_id(suite(baseline=same, settings_=settings(compare_expect="downgrade")))["upgrade_version"]
+    assert unchanged["status"] == "failed" and "nothing was rolled back" in unchanged["detail"]
+
+
+def test_an_upgrade_that_downgraded_still_fails_by_default():
+    snapshot = baseline()
+    snapshot["version"] = "101.26111.0001"
+    check = by_id(suite(baseline=snapshot))["upgrade_version"]
+    assert check["status"] == "failed" and check["detail"].endswith(": a downgrade.")
+
+
+def test_a_rollback_is_held_to_the_other_comparisons():
+    result = by_id(suite(baseline=baseline(edr_machine_id="aaaabbbb", retired_field="x"), settings_=settings(compare_expect="downgrade")))
+    assert result["upgrade_identity"]["status"] == "failed"
+    assert result["upgrade_health_fields"]["status"] == "failed"
+
+
 def test_a_missing_snapshot_is_an_error():
     check = by_id(suite(baseline={"schema": "missing", "path": "/nowhere.json"}))["upgrade_compared"]
     assert check["status"] == "error" and "/nowhere.json" in check["detail"]

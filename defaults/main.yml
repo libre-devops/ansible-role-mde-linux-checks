@@ -76,6 +76,9 @@ mde_linux_checks_work_dir: /var/tmp/mde-linux-checks
 # "{{ playbook_dir }}/snapshots/{{ inventory_hostname }}.json".
 mde_linux_checks_snapshot_to: ""
 mde_linux_checks_compare_to: ""
+# What the change since the snapshot should have done: upgrade (a newer version installed) or
+# downgrade (an older one, for a rollback). The other comparisons are the same either way.
+mde_linux_checks_compare_expect: upgrade
 
 # The health fields an upgrade must leave as they were (the identity fields are always checked).
 mde_linux_checks_preserved_fields:

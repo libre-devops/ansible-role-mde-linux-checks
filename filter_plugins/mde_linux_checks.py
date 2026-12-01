@@ -1917,30 +1917,35 @@ class Evaluation(object):
     def upgrade(self):
         add = self.suite.add
         base = self.baseline
+        # A rollback (compare_expect: downgrade) is judged by the same checks, worded for it, except
+        # that it must install an older version rather than a newer one.
+        rollback = str(self.settings.get("compare_expect", "upgrade")) == "downgrade"
+        kind = "rollback" if rollback else "upgrade"
+        compared = "The host was compared with its snapshot from before the %s" % kind
         if not base:
             add(
                 "upgrade_compared",
-                "The host was compared with its snapshot from before the upgrade",
+                compared,
                 "skipped",
                 "high",
                 "upgrade",
-                "No snapshot from before an upgrade (mde_linux_checks_compare_to), so there is nothing to compare.",
+                "No snapshot from before the %s (mde_linux_checks_compare_to), so there is nothing to compare." % kind,
             )
             return
         if base.get("schema") == "missing":
             add(
                 "upgrade_compared",
-                "The host was compared with its snapshot from before the upgrade",
+                compared,
                 "error",
                 "high",
                 "upgrade",
-                "The snapshot %s does not exist: take it with mde_linux_checks_snapshot_to before the upgrade." % base.get("path"),
+                "The snapshot %s does not exist: take it with mde_linux_checks_snapshot_to before the %s." % (base.get("path"), kind),
             )
             return
         if base.get("schema") != BASELINE_SCHEMA:
             add(
                 "upgrade_compared",
-                "The host was compared with its snapshot from before the upgrade",
+                compared,
                 "error",
                 "high",
                 "upgrade",
@@ -1956,30 +1961,28 @@ class Evaluation(object):
         )
         add(
             "upgrade_compared",
-            "The host was compared with its snapshot from before the upgrade",
+            compared,
             "passed",
             "high",
             "upgrade",
             "Compared with the snapshot of %s at %s, taken %s." % (base.get("host") or "this host", old_version, taken),
         )
-        if version_tuple(new_version) > version_tuple(old_version):
-            add(
-                "upgrade_version",
-                "The upgrade installed a newer version",
-                "passed",
-                "critical",
-                "upgrade",
-                "%s to %s." % (old_version, new_version),
-            )
+        newer = version_tuple(new_version) > version_tuple(old_version)
+        older = version_tuple(new_version) < version_tuple(old_version)
+        if rollback:
+            title, moved_right = "The rollback installed an older version", older
+            wrong = "nothing was rolled back" if not (newer or older) else "an upgrade"
         else:
-            add(
-                "upgrade_version",
-                "The upgrade installed a newer version",
-                "failed",
-                "critical",
-                "upgrade",
-                "%s to %s: %s." % (old_version, new_version, "nothing was upgraded" if new_version == old_version else "a downgrade"),
-            )
+            title, moved_right = "The upgrade installed a newer version", newer
+            wrong = "nothing was upgraded" if not (newer or older) else "a downgrade"
+        add(
+            "upgrade_version",
+            title,
+            "passed" if moved_right else "failed",
+            "critical",
+            "upgrade",
+            "%s to %s." % (old_version, new_version) if moved_right else "%s to %s: %s." % (old_version, new_version, wrong),
+        )
 
         changed = [
             "%s %s to %s" % (f, old_health.get(f) or "(none)", self.health.get(f) or "(none)")
@@ -1988,7 +1991,7 @@ class Evaluation(object):
         ]
         add(
             "upgrade_identity",
-            "The upgrade kept the device's identity",
+            "The %s kept the device's identity" % kind,
             "passed" if not changed else "failed",
             "critical",
             "upgrade",
@@ -2005,7 +2008,7 @@ class Evaluation(object):
                 moved.append("%s is no longer [managed]" % field)
         add(
             "upgrade_settings",
-            "The upgrade kept the protection settings",
+            "The %s kept the protection settings" % kind,
             "passed" if not moved else "failed",
             "high",
             "upgrade",
@@ -2017,7 +2020,7 @@ class Evaluation(object):
         if old_exclusions is None or new_exclusions is None:
             add(
                 "upgrade_exclusions",
-                "The upgrade kept the antivirus exclusions",
+                "The %s kept the antivirus exclusions" % kind,
                 "skipped",
                 "high",
                 "upgrade",
@@ -2028,7 +2031,7 @@ class Evaluation(object):
             count = len((new_exclusions or {}).get("exclusions") or [])
             add(
                 "upgrade_exclusions",
-                "The upgrade kept the antivirus exclusions",
+                "The %s kept the antivirus exclusions" % kind,
                 "passed" if same else "failed",
                 "high",
                 "upgrade",
@@ -2056,12 +2059,12 @@ class Evaluation(object):
             ok = version_tuple(new_defs) >= version_tuple(old_defs)
             add(
                 "upgrade_definitions",
-                "The upgrade kept the security intelligence",
+                "The %s kept the security intelligence" % kind,
                 "passed" if ok else "failed",
                 "medium",
                 "upgrade",
                 "%s to %s." % (old_defs, new_defs),
-                remediation=None if ok else "The upgrade rolled the security intelligence back to the package's own.",
+                remediation=None if ok else "The %s rolled the security intelligence back to the package's own." % kind,
             )
 
         old_requires = set(get(base, "package", "requires") or [])
@@ -2069,7 +2072,7 @@ class Evaluation(object):
         added_deps, removed_deps = sorted(new_requires - old_requires), sorted(old_requires - new_requires)
         add(
             "upgrade_dependencies",
-            "The upgrade needs no new dependencies",
+            "The %s needs no new dependencies" % kind,
             "passed" if not added_deps else "failed",
             "info",
             "upgrade",
@@ -2087,7 +2090,7 @@ class Evaluation(object):
             change = round((new_memory - old_memory) / old_memory * 100, 1)
             add(
                 "upgrade_resources",
-                "The upgrade's memory use was compared",
+                "The %s's memory use was compared" % kind,
                 "passed",
                 "info",
                 "upgrade",

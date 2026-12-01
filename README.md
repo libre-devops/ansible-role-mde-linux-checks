@@ -304,7 +304,7 @@ These need no agent, run first, and are the only checks in the preflight scope. 
 | Id | Severity | Proves |
 |---|---|---|
 | `upgrade_compared` | High | A snapshot from before the upgrade was compared. Skipped without one, an error when the file is missing. |
-| `upgrade_version` | Critical | A newer version is installed than in the snapshot. The same version, or a downgrade, fails. |
+| `upgrade_version` | Critical | A newer version is installed than in the snapshot. The same version, or a downgrade, fails. With `mde_linux_checks_compare_expect: downgrade`, an older version must be installed instead. |
 | `upgrade_identity` | Critical | `machine_guid`, `edr_machine_id` and `org_id` are unchanged. A new identity shows as a second device in the portal. |
 | `upgrade_settings` | High | Each of `mde_linux_checks_preserved_fields` is unchanged, and still `[managed]` if it was. |
 | `upgrade_exclusions` | High | The antivirus exclusions are unchanged. |
@@ -367,6 +367,20 @@ Snapshot the host on the version your estate runs, upgrade it, and compare:
 ```
 
 The second report has the `upgrade_` checks, and also lists what regressed since the first.
+
+## Testing a rollback
+
+A rollback is tested the same way, with `mde_linux_checks_compare_expect: downgrade` after it: `upgrade_version` then passes only when an older version is installed, the titles say rollback, and every other comparison is as strict as for an upgrade. The device must keep its identity, settings, exclusions and security intelligence. Health fields that only the newer version reported fail `upgrade_health_fields`, because scripts and monitoring that came to rely on them break when the version goes back.
+
+```yaml
+- role: libre_devops.mde_linux_checks
+  vars:
+    mde_linux_checks_expected_version: 101.26091.0004
+    mde_linux_checks_compare_to: "{{ playbook_dir }}/snapshots/{{ inventory_hostname }}.json"
+    mde_linux_checks_compare_expect: downgrade
+```
+
+The check ids stay `upgrade_*` either way, so waivers and limits written for upgrades apply to rollbacks too.
 
 ## Thresholds on what it measures
 
@@ -473,6 +487,7 @@ Every variable is validated against [`meta/argument_specs.yml`](./meta/argument_
 | `mde_linux_checks_work_dir` | `/var/tmp/mde-linux-checks` | The tests' directory on the host, removed afterwards. It must be on a file system real-time protection watches. |
 | `mde_linux_checks_snapshot_to` | `""` | Control node file to save a snapshot to, before an upgrade. |
 | `mde_linux_checks_compare_to` | `""` | Snapshot to compare with, after an upgrade. |
+| `mde_linux_checks_compare_expect` | `upgrade` | What the change since the snapshot should have done: `upgrade`, or `downgrade` for a rollback. See [Testing a rollback](#testing-a-rollback). |
 | `mde_linux_checks_preserved_fields` | 13 protection settings | Health fields an upgrade must not change. |
 | `mde_linux_checks_evidence_dir` | `""` | Control node directory for the evidence. |
 | `mde_linux_checks_collect_diagnostics` | `on_failure` | When to collect Microsoft's diagnostic package: `on_failure`, `always`, `never`. |

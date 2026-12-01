@@ -130,6 +130,13 @@ argument_specs:
         description: A snapshot file on the control node to compare the host with, after an upgrade.
         type: str
         default: ""
+      mde_linux_checks_compare_expect:
+        description:
+          - What the change since the snapshot should have done. upgrade fails unless a newer version
+            is installed; downgrade, for a rollback, fails unless an older one is.
+        type: str
+        choices: [upgrade, downgrade]
+        default: upgrade
       mde_linux_checks_preserved_fields:
         description: Health fields an upgrade must leave unchanged.
         type: list

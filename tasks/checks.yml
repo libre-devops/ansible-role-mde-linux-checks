@@ -86,6 +86,7 @@
         definitions_timeout: "{{ mde_linux_checks_definitions_timeout }}"
         history_hours: "{{ mde_linux_checks_history_hours }}"
         preserved_fields: "{{ mde_linux_checks_preserved_fields }}"
+        compare_expect: "{{ mde_linux_checks_compare_expect }}"
         supported_platforms: "{{ mde_linux_checks_supported_platforms }}"
         scope: full
 
