@@ -39,17 +39,84 @@
     - >-
       mde_linux_checks_collect_diagnostics == 'always'
       or (mde_linux_checks_collect_diagnostics == 'on_failure' and mde_linux_checks_test_results | mde_linux_checks_failed)
+  vars:
+    __mde_linux_checks_diagnostic_dir: "{{ mde_linux_checks_work_dir }}/diagnostic"
+    __mde_linux_checks_diagnostic_evidence: "{{ mde_linux_checks_evidence_dir }}/{{ inventory_hostname }}"
   block:
+    # Microsoft's documentation says neither whether the directory --path names must exist nor
+    # what the command prints with --path, so the directory is made first and the package is found
+    # by looking in it, with the path the command prints (on stdout or stderr) as a fallback.
+    - name: Make the directory for the diagnostic package
+      ansible.builtin.file:
+        path: "{{ __mde_linux_checks_diagnostic_dir }}"
+        state: directory
+        mode: "0755"
+
     - name: Create the diagnostic package
       ansible.builtin.command:
-        argv: [mdatp, diagnostic, create, --path, "{{ mde_linux_checks_work_dir }}/diagnostic"]
+        argv: [mdatp, diagnostic, create, --path, "{{ __mde_linux_checks_diagnostic_dir }}"]
       register: __mde_linux_checks_diagnostic
       changed_when: true
       failed_when: false
 
-    - name: Fetch the diagnostic package
-      ansible.builtin.fetch:
-        src: "{{ __mde_linux_checks_diagnostic.stdout | regex_search('created: \"?([^\"]+\\.zip)', '\\1') | first }}"
-        dest: "{{ mde_linux_checks_evidence_dir }}/{{ inventory_hostname }}/mdatp-diagnostic.zip"
-        flat: true
-      when: __mde_linux_checks_diagnostic.stdout | default('') is search('created:')
+    - name: Look for the diagnostic package
+      ansible.builtin.find:
+        paths: "{{ __mde_linux_checks_diagnostic_dir }}"
+        patterns: "*.zip"
+        recurse: true
+      register: __mde_linux_checks_diagnostic_found
+
+    - name: Choose the diagnostic package
+      ansible.builtin.set_fact:
+        __mde_linux_checks_diagnostic_zip: >-
+          {{ (__mde_linux_checks_diagnostic_found.files | sort(attribute='mtime') | map(attribute='path') | list)
+             | last | default(((__mde_linux_checks_diagnostic.stdout | default('')) ~ __mde_linux_checks_nl
+                                ~ (__mde_linux_checks_diagnostic.stderr | default('')))
+                               | regex_search('created:\s*"?([^"\n]+\.zip)', '\1') | default([''], true) | first, true) }}
+      vars:
+        __mde_linux_checks_nl: "\n"
+
+    # The package holds the host's logs and identifiers, so it leaves the host even when the fetch
+    # fails, wherever mdatp put it (the working directory goes after the checks in any case).
+    - name: Fetch the diagnostic package, then remove it from the host
+      when: __mde_linux_checks_diagnostic_zip | length > 0
+      block:
+        - name: Fetch the diagnostic package
+          ansible.builtin.fetch:
+            src: "{{ __mde_linux_checks_diagnostic_zip }}"
+            dest: "{{ __mde_linux_checks_diagnostic_evidence }}/mdatp-diagnostic.zip"
+            flat: true
+      always:
+        - name: Remove the diagnostic package from the host
+          ansible.builtin.file:
+            path: "{{ __mde_linux_checks_diagnostic_zip }}"
+            state: absent
+
+    - name: Say why there is no diagnostic package
+      ansible.builtin.copy:
+        dest: "{{ __mde_linux_checks_diagnostic_evidence }}/mdatp-diagnostic.txt"
+        content: |
+          No diagnostic package was found after: {{ __mde_linux_checks_diagnostic.cmd | default([]) | join(' ') }}
+          Exit code: {{ __mde_linux_checks_diagnostic.rc | default('none') }}
+          {% if __mde_linux_checks_diagnostic.msg | default('') | length > 0 %}
+          Message: {{ __mde_linux_checks_diagnostic.msg }}
+          {% endif %}
+
+          stdout:
+          {{ __mde_linux_checks_diagnostic.stdout | default('') }}
+
+          stderr:
+          {{ __mde_linux_checks_diagnostic.stderr | default('') }}
+        mode: "0640"
+      when: __mde_linux_checks_diagnostic_zip | length == 0
+      delegate_to: localhost
+      become: false
+      vars:
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+    - name: Warn that there is no diagnostic package
+      ansible.builtin.debug:
+        msg: >-
+          mdatp diagnostic create left no package (exit code {{ __mde_linux_checks_diagnostic.rc | default('none') }});
+          its output is in {{ __mde_linux_checks_diagnostic_evidence }}/mdatp-diagnostic.txt.
+      when: __mde_linux_checks_diagnostic_zip | length == 0

@@ -439,6 +439,7 @@ Set `mde_linux_checks_evidence_dir` and each host gets a directory on the contro
 | `probes.json` | Everything the probes read before, after and after the reboot, and what each test did and printed. |
 | `mdatp-health.txt` | `mdatp health` as the agent printed it. |
 | `mdatp-diagnostic.zip` | Microsoft's diagnostic package (`mdatp diagnostic create`), when a check failed (`on_failure`, the default), `always`, or `never`. It is what Microsoft support asks for. |
+| `mdatp-diagnostic.txt` | Only when no package was found after `mdatp diagnostic create`: the command, its exit code and what it printed. |
 
 ## How it works
 
