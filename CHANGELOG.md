@@ -4,6 +4,8 @@ Notable changes to this role. The format follows [Keep a Changelog](https://keep
 
 ## Unreleased
 
+## 1.2.1 - 2026-12-02
+
 ### Fixed
 
 - The diagnostic package never reached the evidence from a real `mdatp`: the role took its path from the command's output, as the test stub printed it, and skipped the fetch without a word when that did not match. Found on Azure with mdatp 101.26101.0000. The role now makes the `--path` directory first, finds the package by looking in it (with the printed path as a fallback, on stdout or stderr), and when there is still none writes `mdatp-diagnostic.txt` to the evidence with the command, its exit code and its output, and says so in the run. The package is removed from the host after the fetch, even when the fetch fails, wherever `mdatp` put it.
